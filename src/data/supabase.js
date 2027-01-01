@@ -165,3 +165,165 @@ export async function addComment({ personId, authorEmail, authorName, body, phot
     createdAt: data.created_at,
   };
 }
+
+function newPersonId() {
+  return 'P' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+function newFamilyId() {
+  return 'F' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+export async function addRelative({ personId, relationType, givenName, surname, sex, deceased }) {
+  const supabase = getSupabase();
+  const gName = String(givenName ?? '').trim();
+  const sName = String(surname ?? '').trim();
+  if (!gName && !sName) throw new Error('Informe ao menos o nome do parente.');
+
+  const displayName = [gName, sName].filter(Boolean).join(' ').trim();
+  const newId = newPersonId();
+
+  const personPayload = {
+    id: newId,
+    given_name: gName,
+    surname: sName,
+    display_name: displayName,
+    sex: sex || null,
+    deceased: Boolean(deceased),
+    notes: null,
+  };
+
+  const { data: createdPerson, error: personError } = await supabase
+    .from('people')
+    .insert(personPayload)
+    .select('*')
+    .single();
+  if (personError) throw new Error('Falha ao criar pessoa: ' + personError.message);
+
+  // helper: find existing family where person is a child
+  async function findChildFamily(childId) {
+    const { data, error } = await supabase
+      .from('family_children')
+      .select('family_id')
+      .eq('child_id', childId)
+      .limit(1);
+    if (error) throw new Error('Falha ao buscar família: ' + error.message);
+    return data && data[0] ? data[0].family_id : null;
+  }
+
+  // helper: find existing family where person is a spouse
+  async function findSpouseFamily(spouseId) {
+    const { data: asHusband, error: e1 } = await supabase
+      .from('families')
+      .select('id')
+      .eq('husband_id', spouseId)
+      .limit(1);
+    if (e1) throw new Error('Falha ao buscar família: ' + e1.message);
+    if (asHusband && asHusband[0]) return asHusband[0].id;
+
+    const { data: asWife, error: e2 } = await supabase
+      .from('families')
+      .select('id')
+      .eq('wife_id', spouseId)
+      .limit(1);
+    if (e2) throw new Error('Falha ao buscar família: ' + e2.message);
+    if (asWife && asWife[0]) return asWife[0].id;
+    return null;
+  }
+
+  async function createFamily(fields = {}) {
+    const fid = newFamilyId();
+    const payload = {
+      id: fid,
+      husband_id: fields.husbandId ?? null,
+      wife_id: fields.wifeId ?? null,
+      has_marriage: Boolean(fields.hasMarriage),
+      is_current: fields.isCurrent ?? null,
+      is_primary: fields.isPrimary ?? null,
+      is_separated: Boolean(fields.isSeparated),
+    };
+    const { data, error } = await supabase.from('families').insert(payload).select('*').single();
+    if (error) throw new Error('Falha ao criar família: ' + error.message);
+    return data;
+  }
+
+  async function addChildLink(familyId, childId) {
+    // get next position
+    const { data: existing } = await supabase
+      .from('family_children')
+      .select('position')
+      .eq('family_id', familyId)
+      .order('position', { ascending: false })
+      .limit(1);
+    const nextPos = existing && existing[0] ? (Number(existing[0].position) || 0) + 1 : 0;
+    const { error } = await supabase
+      .from('family_children')
+      .insert({ family_id: familyId, child_id: childId, position: nextPos });
+    if (error) throw new Error('Falha ao vincular filho(a): ' + error.message);
+  }
+
+  async function setParentOnFamily(familyId, parentId, parentSex) {
+    // read family to see empty slot
+    const { data: fam, error } = await supabase.from('families').select('*').eq('id', familyId).single();
+    if (error) throw new Error('Falha ao ler família: ' + error.message);
+    const updates = {};
+    if (parentSex === 'F') {
+      if (!fam.wife_id) updates.wife_id = parentId;
+      else if (!fam.husband_id) updates.husband_id = parentId;
+      else throw new Error('Esta família já possui dois responsáveis cadastrados.');
+    } else {
+      if (!fam.husband_id) updates.husband_id = parentId;
+      else if (!fam.wife_id) updates.wife_id = parentId;
+      else throw new Error('Esta família já possui dois responsáveis cadastrados.');
+    }
+    const { error: upErr } = await supabase.from('families').update(updates).eq('id', familyId);
+    if (upErr) throw new Error('Falha ao vincular responsável: ' + upErr.message);
+  }
+
+  // link according to relation type
+  if (relationType === 'spouse') {
+    // create a new family linking both; place by sex when known
+    const fields = { hasMarriage: true, isCurrent: true };
+    if (sex === 'F') { fields.wifeId = newId; fields.husbandId = personId; }
+    else { fields.husbandId = newId; fields.wifeId = personId; }
+    // but we need to respect the current person's slot too; easier to inspect current person
+    const { data: current } = await supabase.from('people').select('sex').eq('id', personId).single();
+    const currentSex = current?.sex;
+    if (currentSex === 'F') { fields.wifeId = personId; fields.husbandId = newId; }
+    else if (currentSex === 'M') { fields.husbandId = personId; fields.wifeId = newId; }
+    // else keep default based on new person's sex
+    await createFamily(fields);
+  } else if (relationType === 'child') {
+    let familyId = await findSpouseFamily(personId);
+    if (!familyId) {
+      // create family with current person as parent
+      const { data: current } = await supabase.from('people').select('sex').eq('id', personId).single();
+      const currentSex = current?.sex;
+      const fields = {};
+      if (currentSex === 'F') fields.wifeId = personId; else fields.husbandId = personId;
+      const fam = await createFamily(fields);
+      familyId = fam.id;
+    }
+    await addChildLink(familyId, newId);
+  } else if (relationType === 'parent') {
+    let familyId = await findChildFamily(personId);
+    if (!familyId) {
+      const fam = await createFamily({});
+      familyId = fam.id;
+      await addChildLink(familyId, personId);
+    }
+    await setParentOnFamily(familyId, newId, sex);
+  } else if (relationType === 'sibling') {
+    let familyId = await findChildFamily(personId);
+    if (!familyId) {
+      const fam = await createFamily({});
+      familyId = fam.id;
+      await addChildLink(familyId, personId);
+    }
+    await addChildLink(familyId, newId);
+  } else {
+    throw new Error('Tipo de parentesco inválido.');
+  }
+
+  return mapPerson(createdPerson);
+}

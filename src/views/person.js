@@ -8,7 +8,7 @@ import {
   statusLabel,
   statusLower,
 } from '../utils.js';
-import { addComment, listComments, updatePersonProfile } from '../data/index.js';
+import { addComment, addRelative, listComments, updatePersonProfile } from '../data/index.js';
 
 function relativeRole(kind, person, context = {}) {
   switch (kind) {
@@ -124,6 +124,7 @@ export function getPersonView({ graph, person, session, isRemote }) {
     ? `
       <div class="profile-actions">
         <button class="btn btn-outline" type="button" data-edit-toggle>Editar perfil</button>
+        <button class="btn btn-outline" type="button" data-relative-toggle>Adicionar parente</button>
       </div>
 
       <section class="edit-panel" data-edit-panel hidden>
@@ -164,6 +165,60 @@ export function getPersonView({ graph, person, session, isRemote }) {
           <div class="edit-actions">
             <button class="btn btn-primary btn-compact" type="submit" data-edit-save>Salvar alterações</button>
             <button class="btn btn-ghost" type="button" data-edit-cancel>Cancelar</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="edit-panel" data-relative-panel hidden>
+        <h2 class="section-label">Adicionar parente</h2>
+        <form class="edit-form" data-relative-form>
+          <label class="field">
+            <span>Tipo de parentesco</span>
+            <select name="relationType" required>
+              <option value="father">Pai</option>
+              <option value="mother">Mãe</option>
+              <option value="son">Filho</option>
+              <option value="daughter">Filha</option>
+              <option value="spouse">Cônjuge / companheiro(a)</option>
+              <option value="brother">Irmão</option>
+              <option value="sister">Irmã</option>
+            </select>
+          </label>
+
+          <div class="edit-grid">
+            <label class="field">
+              <span>Nome *</span>
+              <input name="givenName" type="text" autocomplete="off" required />
+            </label>
+            <label class="field">
+              <span>Sobrenome</span>
+              <input name="surname" type="text" autocomplete="off" />
+            </label>
+          </div>
+
+          <div class="edit-grid">
+            <label class="field">
+              <span>Sexo</span>
+              <select name="sex" data-relative-sex>
+                <option value="">Não informado</option>
+                <option value="M">Masculino</option>
+                <option value="F">Feminino</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Situação</span>
+              <select name="deceased">
+                <option value="false">Vivo(a)</option>
+                <option value="true">Falecido(a)</option>
+              </select>
+            </label>
+          </div>
+
+          <p class="form-error" data-relative-error role="alert" aria-live="polite"></p>
+
+          <div class="edit-actions">
+            <button class="btn btn-primary btn-compact" type="submit" data-relative-save>Adicionar</button>
+            <button class="btn btn-ghost" type="button" data-relative-cancel>Cancelar</button>
           </div>
         </form>
       </section>
@@ -373,6 +428,98 @@ export function getPersonView({ graph, person, session, isRemote }) {
       } finally {
         saveBtn.disabled = false;
         saveBtn.textContent = 'Salvar alterações';
+      }
+    }, { signal });
+
+    // add relative
+    const relToggle = root.querySelector('[data-relative-toggle]');
+    const relPanel = root.querySelector('[data-relative-panel]');
+    const relForm = root.querySelector('[data-relative-form]');
+    const relCancel = root.querySelector('[data-relative-cancel]');
+    const relError = root.querySelector('[data-relative-error]');
+    const relSave = root.querySelector('[data-relative-save]');
+    const relType = root.querySelector('[name="relationType"]');
+    const relSex = root.querySelector('[data-relative-sex]');
+
+    function syncRelativeSex() {
+      const t = relType?.value;
+      if (!relSex) return;
+      if (t === 'father' || t === 'son' || t === 'brother') relSex.value = 'M';
+      else if (t === 'mother' || t === 'daughter' || t === 'sister') relSex.value = 'F';
+      else relSex.value = '';
+    }
+
+    relToggle?.addEventListener('click', () => {
+      relPanel.hidden = !relPanel.hidden;
+      if (!relPanel.hidden) {
+        syncRelativeSex();
+        relPanel.querySelector('input')?.focus();
+      }
+    }, { signal });
+
+    relType?.addEventListener('change', syncRelativeSex, { signal });
+
+    relCancel?.addEventListener('click', () => {
+      relPanel.hidden = true;
+      relError.textContent = '';
+      relForm.reset();
+      syncRelativeSex();
+    }, { signal });
+
+    relForm?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      relError.textContent = '';
+      relSave.disabled = true;
+      relSave.textContent = 'Adicionando...';
+
+      const fd = new FormData(relForm);
+      const relationType = String(fd.get('relationType') ?? '');
+      const givenName = String(fd.get('givenName') ?? '').trim();
+      const surname = String(fd.get('surname') ?? '').trim();
+      const sex = String(fd.get('sex') ?? '').trim() || null;
+      const deceased = String(fd.get('deceased') ?? 'false') === 'true';
+
+      // map UI type to internal type + inferred sex
+      const typeMap = {
+        father: { relationType: 'parent', sex: 'M' },
+        mother: { relationType: 'parent', sex: 'F' },
+        son: { relationType: 'child', sex: 'M' },
+        daughter: { relationType: 'child', sex: 'F' },
+        spouse: { relationType: 'spouse', sex: sex || null },
+        brother: { relationType: 'sibling', sex: 'M' },
+        sister: { relationType: 'sibling', sex: 'F' },
+      };
+      const mapped = typeMap[relationType];
+      if (!mapped) {
+        relError.textContent = 'Selecione um tipo de parentesco válido.';
+        relSave.disabled = false;
+        relSave.textContent = 'Adicionar';
+        return;
+      }
+      if (!givenName && !surname) {
+        relError.textContent = 'Informe ao menos o nome.';
+        relSave.disabled = false;
+        relSave.textContent = 'Adicionar';
+        return;
+      }
+
+      try {
+        const created = await addRelative({
+          personId: person.id,
+          relationType: mapped.relationType,
+          givenName,
+          surname,
+          sex: mapped.sex ?? sex,
+          deceased,
+        });
+        relForm.reset();
+        // reload to refresh graph/relations; navigate to created person
+        window.location.hash = '#/pessoa/' + encodeURIComponent(created.id);
+        window.location.reload();
+      } catch (err) {
+        relError.textContent = err?.message || 'Não foi possível adicionar o parente.';
+        relSave.disabled = false;
+        relSave.textContent = 'Adicionar';
       }
     }, { signal });
 

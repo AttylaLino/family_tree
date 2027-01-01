@@ -58,3 +58,12 @@ export async function addComment(payload) {
   const mod = await import('./supabase.js');
   return mod.addComment(payload);
 }
+
+export async function addRelative(payload) {
+  if (!useSupabase) throw new Error('Edi??o dispon?vel apenas na vers?o conectada ao Supabase.');
+  const mod = await import('./supabase.js');
+  const created = await mod.addRelative(payload);
+  // relacionamentos mudam (familias/vinculos); recarregar grafo na pr?xima leitura
+  clearFamilyCache();
+  return created;
+}
