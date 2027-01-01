@@ -1,0 +1,9 @@
+{
+  "meta": {
+    "source": "stub",
+    "note": "Dados reais mantidos fora do reposit?rio. Use o Supabase (VITE_BACKEND=supabase)."
+  },
+  "people": [],
+  "families": [],
+  "familyChildren": []
+}

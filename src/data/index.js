@@ -1,0 +1,60 @@
+import { buildGraph } from './relations.js';
+
+let cachedGraph = null;
+const useSupabase = import.meta.env.VITE_BACKEND === 'supabase';
+
+export function isRemoteBackend() {
+  return useSupabase;
+}
+
+/**
+ * Backend selecionado por VITE_BACKEND.
+ * - mock (padrao): snapshot JSON gerado a partir do GEDCOM
+ * - supabase: tabelas people/families/family_children
+ */
+export async function loadFamily() {
+  if (cachedGraph) return cachedGraph;
+
+  const snapshot = useSupabase
+    ? await import('./supabase.js').then((module) => module.loadFamilySnapshot())
+    : (await import('./family.json')).default;
+
+  cachedGraph = buildGraph(snapshot);
+  return cachedGraph;
+}
+
+export function clearFamilyCache() {
+  cachedGraph = null;
+}
+
+export async function updatePersonProfile(personId, payload) {
+  if (!useSupabase) throw new Error('Edi??o dispon?vel apenas na vers?o conectada ao Supabase.');
+  const mod = await import('./supabase.js');
+  const updated = await mod.updatePersonProfile(personId, payload);
+  // atualiza o cache em memoria para refletir na UI sem recarregar tudo
+  if (cachedGraph?.people?.has(personId)) {
+    const current = cachedGraph.people.get(personId);
+    const merged = {
+      ...current,
+      ...updated,
+      fullName:
+        updated.displayName ||
+        [updated.givenName, updated.surname].filter(Boolean).join(' ').trim() ||
+        current.fullName,
+    };
+    cachedGraph.people.set(personId, merged);
+  }
+  return cachedGraph?.people?.get(personId) ?? updated;
+}
+
+export async function listComments(personId) {
+  if (!useSupabase) return [];
+  const mod = await import('./supabase.js');
+  return mod.listComments(personId);
+}
+
+export async function addComment(payload) {
+  if (!useSupabase) throw new Error('Coment?rios dispon?veis apenas na vers?o conectada ao Supabase.');
+  const mod = await import('./supabase.js');
+  return mod.addComment(payload);
+}
