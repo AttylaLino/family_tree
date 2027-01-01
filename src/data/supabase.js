@@ -189,6 +189,28 @@ export async function linkEmailToPerson(personId, email) {
   if (error) throw new Error('Falha ao vincular e-mail: ' + error.message);
   return mapPerson(data);
 }
+
+export async function updateFamilySpouseStatus(familyId, { isCurrent }) {
+  const supabase = getSupabase();
+  const payload = {
+    is_current: Boolean(isCurrent),
+    is_separated: !Boolean(isCurrent),
+  };
+  const { data, error } = await supabase
+    .from('families')
+    .update(payload)
+    .eq('id', familyId)
+    .select('*')
+    .single();
+  if (error) throw new Error('Falha ao atualizar estado do relacionamento: ' + error.message);
+  return {
+    id: data.id,
+    husbandId: data.husband_id ?? null,
+    wifeId: data.wife_id ?? null,
+    isSeparated: Boolean(data.is_separated),
+    isCurrent: data.is_current,
+  };
+}
 export async function addRelative({ personId, relationType, givenName, surname, sex, deceased }) {
   const supabase = getSupabase();
   const gName = String(givenName ?? '').trim();

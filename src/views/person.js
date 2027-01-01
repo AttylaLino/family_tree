@@ -8,7 +8,7 @@ import {
   statusLabel,
   statusLower,
 } from '../utils.js';
-import { addComment, addRelative, listComments, updatePersonProfile } from '../data/index.js';
+import { addComment, addRelative, listComments, updateFamilySpouseStatus, updatePersonProfile } from '../data/index.js';
 
 function relativeRole(kind, person, context = {}) {
   switch (kind) {
@@ -94,10 +94,17 @@ export function getPersonView({ graph, person, session, isRemote }) {
     .parentsOf(person.id)
     .map(({ person: relative }) => ({ person: relative, role: relativeRole('parent', relative) }));
 
-  const spouses = graph.spousesOf(person.id).map((entry) => ({
-    person: entry.person,
-    role: relativeRole('spouse', entry.person, entry),
-  }));
+  const spouseEntries = graph.spousesOf(person.id).map((entry) => {
+    const isEx = Boolean(entry.isSeparated) || entry.isCurrent === false;
+    return {
+      person: entry.person,
+      familyId: entry.familyId,
+      isEx,
+      role: relativeRole('spouse', entry.person, entry),
+    };
+  });
+  const currentSpouses = spouseEntries.filter((s) => !s.isEx);
+  const exSpouses = spouseEntries.filter((s) => s.isEx);
 
   const children = graph
     .childrenOf(person.id)
@@ -107,17 +114,60 @@ export function getPersonView({ graph, person, session, isRemote }) {
     .siblingsOf(person.id)
     .map(({ person: relative }) => ({ person: relative, role: relativeRole('sibling', relative) }));
 
-  const hasRelations = parents.length + spouses.length + children.length + siblings.length > 0;
+  const hasRelations = parents.length + spouseEntries.length + children.length + siblings.length > 0;
 
   const bioParagraphs = noteParagraphs(person.notes);
   const source = safeExternalUrl(person.externalUrl);
   const sourceHost = source ? new URL(source).hostname.replace(/^www\./, '') : null;
 
+  function spouseCard(item) {
+    const toggleLabel = item.isEx ? 'Marcar como atual' : 'Marcar como ex-cônjuge';
+    const toggle = isRemote
+      ? `<button class="btn btn-ghost btn-compact spouse-toggle" type="button" data-spouse-toggle data-family-id="${escapeHtml(item.familyId)}" data-make-current="${item.isEx ? 'true' : 'false'}">${toggleLabel}</button>`
+      : '';
+    return `
+      <div class="person-card spouse-card">
+        <a class="spouse-card-main" href="#/pessoa/${encodeURIComponent(item.person.id)}">
+          ${avatarMarkup(item.person)}
+          <span class="person-card-body">
+            <span class="person-card-name">${escapeHtml(item.person.fullName)}</span>
+            <span class="person-card-role">${escapeHtml(item.role)} · ${escapeHtml(statusLower(item.person))}</span>
+          </span>
+        </a>
+        ${toggle}
+      </div>
+    `;
+  }
+
+  function spouseSection(title, items) {
+    if (!items.length) return '';
+    return `
+      <section class="relation-section">
+        <h2 class="section-label">${escapeHtml(title)}</h2>
+        <div class="relation-grid">
+          ${items.map(spouseCard).join('')}
+        </div>
+      </section>
+    `;
+  }
+
+  const exSpousesBlock = exSpouses.length
+    ? `
+      <details class="relation-section relation-collapsed">
+        <summary class="section-label section-label-toggle">Ex-cônjuges (${exSpouses.length})</summary>
+        <div class="relation-grid">
+          ${exSpouses.map(spouseCard).join('')}
+        </div>
+      </details>
+    `
+    : '';
+
   const relationsHtml = [
+    spouseSection(sectionTitle('Cônjuge', 'Cônjuges', currentSpouses.length), currentSpouses),
     relationSection('Pais', parents),
-    relationSection(sectionTitle('Cônjuge', 'Cônjuges', spouses.length), spouses),
     relationSection(sectionTitle('Filho', 'Filhos', children.length), children),
     relationSection(sectionTitle('Irmão', 'Irmãos', siblings.length), siblings),
+    exSpousesBlock,
   ].join('');
 
   const editBlock = isRemote
@@ -531,6 +581,27 @@ export function getPersonView({ graph, person, session, isRemote }) {
         relSave.textContent = 'Adicionar';
       }
     }, { signal });
+
+    // spouse current/ex toggle
+    root.querySelectorAll('[data-spouse-toggle]').forEach((btn) => {
+      btn.addEventListener('click', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const familyId = btn.getAttribute('data-family-id');
+        const makeCurrent = btn.getAttribute('data-make-current') === 'true';
+        if (!familyId) return;
+        btn.disabled = true;
+        btn.textContent = 'Salvando...';
+        try {
+          await updateFamilySpouseStatus(familyId, { isCurrent: makeCurrent });
+          window.dispatchEvent(new HashChangeEvent('hashchange'));
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = makeCurrent ? 'Marcar como atual' : 'Marcar como ex-cônjuge';
+          alert(err?.message || 'Não foi possível atualizar o relacionamento.');
+        }
+      }, { signal });
+    });
 
     // comments
     const listEl = root.querySelector('[data-comment-list]');

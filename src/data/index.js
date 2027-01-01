@@ -78,3 +78,15 @@ export async function linkEmailToPerson(personId, email) {
   }
   return cachedGraph?.people?.get(personId) ?? updated;
 }
+
+export async function updateFamilySpouseStatus(familyId, payload) {
+  if (!useSupabase) throw new Error('Edi??o dispon?vel apenas na vers?o conectada ao Supabase.');
+  const mod = await import('./supabase.js');
+  const updated = await mod.updateFamilySpouseStatus(familyId, payload);
+  if (cachedGraph?.families?.has(familyId)) {
+    const current = cachedGraph.families.get(familyId);
+    cachedGraph.families.set(familyId, { ...current, ...updated });
+  }
+  // spousesOf reads from families map; cached graph object is mutated, so reload not strictly needed
+  return updated;
+}
