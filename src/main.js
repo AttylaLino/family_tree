@@ -9,6 +9,7 @@ import { getHomeView } from './views/home.js';
 import { getPersonView } from './views/person.js';
 import { getNotFoundView } from './views/notfound.js';
 import { renderIdentify } from './views/identify.js';
+import { getAboutView } from './views/about.js';
 
 const root = document.getElementById('app');
 
@@ -145,6 +146,10 @@ function renderRoute({ scroll }) {
       view = getNotFoundView();
       document.title = `Perfil não encontrado - ${APP_NAME}`;
     }
+  } else if (path === '/sobre') {
+    view = getAboutView();
+    active = 'about';
+    document.title = `Sobre - ${APP_NAME}`;
   } else if (path !== '/') {
     view = getNotFoundView();
     document.title = `Página não encontrada - ${APP_NAME}`;
