@@ -9,6 +9,7 @@ import {
   statusLower,
 } from '../utils.js';
 import { addComment, addRelative, listComments, updateFamilySpouseStatus, updatePersonProfile } from '../data/index.js';
+import { renderFocusTree } from './tree.js';
 
 function relativeRole(kind, person, context = {}) {
   switch (kind) {
@@ -346,14 +347,14 @@ export function getPersonView({ graph, person, session, isRemote }) {
 
       ${editBlock}
 
-      <div class="relations">
-        ${relationsHtml}
-        ${
-          hasRelations
-            ? ''
-            : '<p class="empty-note">Nenhuma relação familiar registrada neste GEDCOM.</p>'
-        }
-      </div>
+      <section class="profile-tree" data-profile-tree>
+        <div class="profile-tree-head">
+          <h2 class="section-label">Árvore (3 graus)</h2>
+          <a class="btn btn-ghost btn-compact" href="#/arvore/${encodeURIComponent(person.id)}">Ver página da árvore</a>
+        </div>
+        <p class="muted tree-hint">Netos, avós, tios, irmãos e sobrinhos ao redor desta pessoa.</p>
+        ${renderFocusTree(graph, person.id, { radius: 3, compact: true })}
+      </section>
 
       <section class="bio" data-bio-section ${bioParagraphs.length ? '' : 'hidden'}>
         <h2 class="section-label">Biografia</h2>

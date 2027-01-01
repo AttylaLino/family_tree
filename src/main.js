@@ -10,6 +10,7 @@ import { getPersonView } from './views/person.js';
 import { getNotFoundView } from './views/notfound.js';
 import { renderIdentify } from './views/identify.js';
 import { getAboutView } from './views/about.js';
+import { getTreePageView } from './views/treepage.js';
 
 const root = document.getElementById('app');
 
@@ -150,14 +151,26 @@ function renderRoute({ scroll }) {
     view = getAboutView();
     active = 'about';
     document.title = `Sobre - ${APP_NAME}`;
-  } else if (path !== '/') {
-    view = getNotFoundView();
-    document.title = `Página não encontrada - ${APP_NAME}`;
   } else {
-    view = getHomeView({ graph, currentPerson });
-    document.title = APP_NAME;
+    const arvoreMatch = path.match(/^\/arvore(?:\/([^/]+))?\/?$/);
+    if (arvoreMatch) {
+      const id = arvoreMatch[1] ? safeDecode(arvoreMatch[1]) : null;
+      const p = id ? graph.people.get(id) : null;
+      view = getTreePageView({ graph, person: p, currentPerson });
+      active = 'tree';
+      document.title = (p ? p.fullName + ' - Árvore - ' : 'Árvore - ') + APP_NAME;
+    } else if (path === '/sobre') {
+      view = getAboutView();
+      active = 'about';
+      document.title = `Sobre - ${APP_NAME}`;
+    } else if (path !== '/') {
+      view = getNotFoundView();
+      document.title = `Página não encontrada - ${APP_NAME}`;
+    } else {
+      view = getHomeView({ graph, currentPerson });
+      document.title = APP_NAME;
+    }
   }
-
   viewAbort?.abort();
   viewAbort = new AbortController();
 

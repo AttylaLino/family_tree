@@ -13,6 +13,7 @@ export function shell({ content, active, session, isDemo, appName, currentPerson
         </a>
         <nav class="topnav" aria-label="Navegação principal">
           <a href="#/"${active === 'home' ? ' class="is-active" aria-current="page"' : ''}>Pessoas</a>
+          <a href="#/arvore"${active === 'tree' ? ' class="is-active" aria-current="page"' : ''}>Árvore</a>
           <a href="#/sobre"${active === 'about' ? ' class="is-active" aria-current="page"' : ''}>Sobre</a>
           ${label ? `<span class="user-email" title="${escapeHtml(email || label)}">${escapeHtml(label)}</span>` : ''}
           <button class="btn btn-ghost" type="button" data-logout>Sair</button>
