@@ -8,14 +8,30 @@ import { mountShell, shell } from './views/layout.js';
 import { getHomeView } from './views/home.js';
 import { getPersonView } from './views/person.js';
 import { getNotFoundView } from './views/notfound.js';
+import { renderIdentify } from './views/identify.js';
 
 const root = document.getElementById('app');
 
 let graph = null;
 let session = null;
+let currentPerson = null;
 let viewAbort = null;
 
 init();
+
+function findPersonByEmail(g, email) {
+  const target = String(email ?? '').trim().toLowerCase();
+  if (!target || !g) return null;
+  for (const person of g.people.values()) {
+    if (String(person.email ?? '').trim().toLowerCase() === target) return person;
+  }
+  return null;
+}
+
+function syncCurrentPerson() {
+  currentPerson = findPersonByEmail(graph, session?.user?.email);
+  return currentPerson;
+}
 
 async function init() {
   window.addEventListener('hashchange', () => {
@@ -44,7 +60,7 @@ async function init() {
 
 async function enterApp() {
   if (!graph) {
-    root.innerHTML = '<div class="boot">Carregando o arquivo…</div>';
+    root.innerHTML = '<div class="boot">Carregando o arquivo...</div>';
 
     try {
       graph = await loadFamily();
@@ -54,7 +70,44 @@ async function enterApp() {
     }
   }
 
+  syncCurrentPerson();
+
+  // Novo usuário autenticado precisa se identificar na árvore
+  if (!currentPerson && isRemoteBackend()) {
+    showIdentify();
+    return;
+  }
+
   renderRoute({ scroll: true });
+}
+
+function showIdentify() {
+  viewAbort?.abort();
+  viewAbort = new AbortController();
+  document.title = `Quem é você? - ${APP_NAME}`;
+
+  renderIdentify({
+    root,
+    graph,
+    session,
+    appName: APP_NAME,
+    onLinked: (personId) => {
+      // refresh graph cache so email mapping is present and rerender
+      syncCurrentPerson();
+      if (!currentPerson && graph?.people?.has(personId)) {
+        // fallback: set directly
+        currentPerson = graph.people.get(personId);
+      }
+      if (!currentPerson) {
+        // force reload to get fresh data
+        clearFamilyCache();
+        graph = null;
+        enterApp();
+        return;
+      }
+      renderRoute({ scroll: true });
+    },
+  });
 }
 
 function renderRoute({ scroll }) {
@@ -65,6 +118,12 @@ function renderRoute({ scroll }) {
 
   if (!graph) {
     enterApp();
+    return;
+  }
+
+  // gate: if remote and not identified
+  if (!currentPerson && isRemoteBackend()) {
+    showIdentify();
     return;
   }
 
@@ -80,17 +139,17 @@ function renderRoute({ scroll }) {
     active = 'person';
 
     if (person) {
-      view = getPersonView({ graph, person, session, isRemote: isRemoteBackend() });
+      view = getPersonView({ graph, person, session, isRemote: isRemoteBackend(), currentPerson });
       document.title = `${person.fullName} - ${APP_NAME}`;
     } else {
       view = getNotFoundView();
-      document.title = `Perfil n?o encontrado - ${APP_NAME}`;
+      document.title = `Perfil não encontrado - ${APP_NAME}`;
     }
   } else if (path !== '/') {
     view = getNotFoundView();
-    document.title = `P?gina n?o encontrada - ${APP_NAME}`;
+    document.title = `Página não encontrada - ${APP_NAME}`;
   } else {
-    view = getHomeView({ graph });
+    view = getHomeView({ graph, currentPerson });
     document.title = APP_NAME;
   }
 
@@ -103,6 +162,7 @@ function renderRoute({ scroll }) {
     session,
     isDemo,
     appName: APP_NAME,
+    currentPerson,
   });
 
   mountShell(root, { signal: viewAbort.signal, onLogout: handleLogout });
@@ -178,6 +238,7 @@ async function handleLogout() {
 
   session = null;
   graph = null;
+  currentPerson = null;
   clearFamilyCache();
 
   if (location.hash && location.hash !== '#/') {

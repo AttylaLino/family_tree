@@ -57,7 +57,7 @@ function personRow(person) {
   `;
 }
 
-export function getHomeView({ graph }) {
+export function getHomeView({ graph, currentPerson }) {
   const people = [...graph.people.values()].sort((a, b) => {
     const aUnnamed = !a.displayName;
     const bUnnamed = !b.displayName;
@@ -80,6 +80,25 @@ export function getHomeView({ graph }) {
     )
     .join('');
 
+  const youBlock = currentPerson
+    ? `
+      <section class="you-card" aria-label="Seu perfil">
+        <p class="section-label">Você</p>
+        <a class="person-card you-card-link" href="#/pessoa/${encodeURIComponent(currentPerson.id)}">
+          <span class="avatar${currentPerson.deceased ? ' is-deceased' : ''}${currentPerson.photoUrl ? ' has-photo' : ''}" aria-hidden="true">${
+            currentPerson.photoUrl
+              ? `<img src="${escapeHtml(currentPerson.photoUrl)}" alt="" loading="lazy" />`
+              : escapeHtml(initials(currentPerson))
+          }</span>
+          <span class="person-card-body">
+            <span class="person-card-name">${escapeHtml(currentPerson.fullName)}</span>
+            <span class="person-card-role">Seu perfil · ${escapeHtml(statusLabel(currentPerson))}</span>
+          </span>
+        </a>
+      </section>
+    `
+    : '';
+
   const html = `
     <section class="home">
       <header class="hero">
@@ -92,6 +111,8 @@ export function getHomeView({ graph }) {
           Explore os perfis e siga as relações.
         </p>
       </header>
+
+      ${youBlock}
 
       <div class="search" role="search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true">

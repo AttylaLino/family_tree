@@ -150,6 +150,12 @@ export function getPersonView({ graph, person, session, isRemote }) {
           </label>
 
           <label class="field">
+            <span>E-mail (para vincular conta de acesso)</span>
+            <input name="email" type="email" value="${escapeHtml(person.email || '')}" autocomplete="off" placeholder="nome@exemplo.com" />
+            <span class="field-hint">Use o mesmo e-mail de login para esta pessoa ser reconhecida automaticamente.</span>
+          </label>
+
+          <label class="field">
             <span>Biografia</span>
             <textarea name="notes" rows="5" placeholder="Escreva uma breve biografia...">${escapeHtml(person.notes || '')}</textarea>
           </label>
@@ -377,6 +383,7 @@ export function getPersonView({ graph, person, session, isRemote }) {
       const surname = String(fd.get('surname') ?? '').trim();
       const notes = String(fd.get('notes') ?? '').trim();
       const deceased = String(fd.get('deceased') ?? 'false') === 'true';
+      const email = String(fd.get('email') ?? '').trim().toLowerCase();
       const photoFile = fd.get('photo');
       const file = photoFile instanceof File && photoFile.size > 0 ? photoFile : null;
 
@@ -386,6 +393,7 @@ export function getPersonView({ graph, person, session, isRemote }) {
           surname,
           notes,
           deceased,
+          email,
           photoFile: file,
         });
 
@@ -422,6 +430,7 @@ export function getPersonView({ graph, person, session, isRemote }) {
         form.querySelector('[name="surname"]').value = updated.surname || '';
         form.querySelector('[name="notes"]').value = updated.notes || '';
         form.querySelector('[name="deceased"]').value = updated.deceased ? 'true' : 'false';
+        form.querySelector('[name="email"]').value = updated.email || '';
         form.querySelector('[name="photo"]').value = '';
       } catch (err) {
         errorBox.textContent = err?.message || 'Não foi possível salvar.';

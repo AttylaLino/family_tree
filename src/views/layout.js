@@ -1,7 +1,8 @@
 import { escapeHtml } from '../utils.js';
 
-export function shell({ content, active, session, isDemo, appName }) {
+export function shell({ content, active, session, isDemo, appName, currentPerson }) {
   const email = session?.user?.email ?? '';
+  const label = currentPerson?.fullName || email;
 
   return `
     <header class="topbar">
@@ -12,7 +13,7 @@ export function shell({ content, active, session, isDemo, appName }) {
         </a>
         <nav class="topnav" aria-label="Navegação principal">
           <a href="#/"${active === 'home' ? ' class="is-active" aria-current="page"' : ''}>Pessoas</a>
-          ${email ? `<span class="user-email" title="${escapeHtml(email)}">${escapeHtml(email)}</span>` : ''}
+          ${label ? `<span class="user-email" title="${escapeHtml(email || label)}">${escapeHtml(label)}</span>` : ''}
           <button class="btn btn-ghost" type="button" data-logout>Sair</button>
         </nav>
       </div>

@@ -1163,3 +1163,54 @@ svg {
   border-color: var(--ink-soft);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
+
+/* ---------- You card ---------- */
+.you-card {
+  margin: 0 0 28px;
+  max-width: 520px;
+}
+.you-card-link {
+  display: flex;
+}
+
+/* ---------- Identify ---------- */
+.identify-card {
+  max-width: 560px;
+}
+.identify-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 360px;
+  overflow: auto;
+  margin: 10px 0 6px;
+  padding-right: 4px;
+}
+.identify-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.identify-item:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-muted);
+}
+.identify-item.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.identify-item-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}

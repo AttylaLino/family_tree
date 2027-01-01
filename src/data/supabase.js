@@ -82,7 +82,7 @@ async function uploadPhoto(file, pathPrefix) {
   return data.publicUrl;
 }
 
-export async function updatePersonProfile(personId, { givenName, surname, notes, deceased, photoFile }) {
+export async function updatePersonProfile(personId, { givenName, surname, notes, deceased, email, photoFile }) {
   const supabase = getSupabase();
 
   let photoUrl;
@@ -98,6 +98,7 @@ export async function updatePersonProfile(personId, { givenName, surname, notes,
     notes: notes ?? null,
   };
   if (typeof deceased === 'boolean') payload.deceased = deceased;
+  if (email !== undefined) payload.email = email ? String(email).trim().toLowerCase() : null;
   if (photoUrl !== undefined) payload.photo_url = photoUrl;
 
   const { data, error } = await supabase
@@ -174,6 +175,20 @@ function newFamilyId() {
   return 'F' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
 
+
+export async function linkEmailToPerson(personId, email) {
+  const supabase = getSupabase();
+  const normalized = String(email ?? '').trim().toLowerCase();
+  if (!normalized) throw new Error('E-mail inv?lido.');
+  const { data, error } = await supabase
+    .from('people')
+    .update({ email: normalized })
+    .eq('id', personId)
+    .select('*')
+    .single();
+  if (error) throw new Error('Falha ao vincular e-mail: ' + error.message);
+  return mapPerson(data);
+}
 export async function addRelative({ personId, relationType, givenName, surname, sex, deceased }) {
   const supabase = getSupabase();
   const gName = String(givenName ?? '').trim();

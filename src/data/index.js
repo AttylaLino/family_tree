@@ -67,3 +67,14 @@ export async function addRelative(payload) {
   clearFamilyCache();
   return created;
 }
+
+export async function linkEmailToPerson(personId, email) {
+  if (!useSupabase) throw new Error('Dispon?vel apenas na vers?o conectada ao Supabase.');
+  const mod = await import('./supabase.js');
+  const updated = await mod.linkEmailToPerson(personId, email);
+  if (cachedGraph?.people?.has(personId)) {
+    const current = cachedGraph.people.get(personId);
+    cachedGraph.people.set(personId, { ...current, ...updated });
+  }
+  return cachedGraph?.people?.get(personId) ?? updated;
+}
